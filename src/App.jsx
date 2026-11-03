@@ -968,6 +968,7 @@ function LeaderApp({ session, requests, returns, projects, catalog, stock, onSub
 function RequestsTable({ requests, projects, catalog = [], onUpdateStatus, onDelete, scope, allowPdf, role }) {
   const [projectFilter, setProjectFilter] = useState('전체');
   const [statusFilter, setStatusFilter] = useState('전체');
+  const [requesterFilter, setRequesterFilter] = useState('전체');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
@@ -988,9 +989,14 @@ function RequestsTable({ requests, projects, catalog = [], onUpdateStatus, onDel
   });
 
   const statuses = ['전체', ...STATUS_FLOW];
+  // 요청자(팀장) 목록 — 선택된 프로젝트 범위 내에서 수집
+  const requesters = [...new Set(
+    rows.filter(r => projectFilter === '전체' || r.projectId === projectFilter).map(r => r.requester).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b));
   const filtered = rows.filter(r =>
     (projectFilter === '전체' || r.projectId === projectFilter) &&
     (statusFilter === '전체' || r.status === statusFilter) &&
+    (requesterFilter === '전체' || r.requester === requesterFilter) &&
     (dateFrom === '' || new Date(r.createdAt) >= new Date(dateFrom + 'T00:00:00')) &&
     (dateTo === '' || new Date(r.createdAt) <= new Date(dateTo + 'T23:59:59'))
   ).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -1047,6 +1053,10 @@ function RequestsTable({ requests, projects, catalog = [], onUpdateStatus, onDel
             <input className="mrs-input" type="date" style={{ width: 145 }} value={dateTo} onChange={e => setDateTo(e.target.value)} />
           </>
         )}
+        <select className="mrs-select" style={{ width: 'auto' }} value={requesterFilter} onChange={e => setRequesterFilter(e.target.value)}>
+          <option value="전체">전체 팀장</option>
+          {requesters.map(nm => <option key={nm} value={nm}>{nm}</option>)}
+        </select>
         <select className="mrs-select" style={{ width: 'auto' }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
           {statuses.map(s => <option key={s} value={s}>{s === '전체' ? '전체 상태' : s}</option>)}
         </select>
