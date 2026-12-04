@@ -2095,15 +2095,27 @@ export default function App() {
   async function loadData(role) {
     setDataLoading(true); setError(null);
     try {
-      const calls = [apiGet('list'), apiGet('projects'), apiGet('returns'), apiGet('catalog'), apiGet('stock')];
-      if (role === 'admin') calls.push(apiGet('users'));
-      const results = await Promise.all(calls);
-      setRequests(Array.isArray(results[0]) ? results[0] : []);
-      setProjects(Array.isArray(results[1]) && results[1].length ? results[1] : DEFAULT_PROJECTS);
-      setReturns(Array.isArray(results[2]) ? results[2] : []);
-      setCatalog(Array.isArray(results[3]) ? results[3] : []);
-      setStock(Array.isArray(results[4]) ? results[4] : []);
-      if (role === 'admin') setUsers(Array.isArray(results[5]) ? results[5] : []);
+      // 전체 데이터를 한 번의 호출로 로드 (Apps Script 직렬 대기 방지 → 로딩 속도 개선)
+      const d = await apiGet(`all&role=${role}`);
+      if (d && typeof d === 'object' && !Array.isArray(d) && (d.list || d.catalog || d.projects)) {
+        setRequests(Array.isArray(d.list) ? d.list : []);
+        setProjects(Array.isArray(d.projects) && d.projects.length ? d.projects : DEFAULT_PROJECTS);
+        setReturns(Array.isArray(d.returns) ? d.returns : []);
+        setCatalog(Array.isArray(d.catalog) ? d.catalog : []);
+        setStock(Array.isArray(d.stock) ? d.stock : []);
+        if (role === 'admin') setUsers(Array.isArray(d.users) ? d.users : []);
+      } else {
+        // 구버전 백엔드 호환: 개별 엔드포인트로 폴백
+        const calls = [apiGet('list'), apiGet('projects'), apiGet('returns'), apiGet('catalog'), apiGet('stock')];
+        if (role === 'admin') calls.push(apiGet('users'));
+        const results = await Promise.all(calls);
+        setRequests(Array.isArray(results[0]) ? results[0] : []);
+        setProjects(Array.isArray(results[1]) && results[1].length ? results[1] : DEFAULT_PROJECTS);
+        setReturns(Array.isArray(results[2]) ? results[2] : []);
+        setCatalog(Array.isArray(results[3]) ? results[3] : []);
+        setStock(Array.isArray(results[4]) ? results[4] : []);
+        if (role === 'admin') setUsers(Array.isArray(results[5]) ? results[5] : []);
+      }
     } catch (e) {
       setError('데이터를 불러오지 못했습니다. 네트워크를 확인해주세요.');
     } finally {
