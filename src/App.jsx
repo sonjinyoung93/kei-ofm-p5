@@ -730,8 +730,10 @@ function MyRequestList({ requests, session, projects, catalog = [], stock = [], 
     return (Number(stockItem.qty) || 0) - delivered - inProgress;
   }
 
-  async function handleConfirm(r, sig) {
-    await onConfirmReceipt(r.id, sig);
+  async function handleConfirm(r) {
+    if (!confirm('입고확인하시겠습니까?')) return;
+    // 서명 없이 확인 — 인도자(자재팀)/인수자(팀장) 이름만 기록
+    await onConfirmReceipt(r.id, { deliverName: '자재팀', deliverSignature: '', receiveName: session.name, receiveSignature: '' });
     setConfirmingReqId(null);
   }
 
@@ -792,20 +794,10 @@ function MyRequestList({ requests, session, projects, catalog = [], stock = [], 
             )}
             {allDelivered(r) ? (
               <button className="mrs-btn mrs-btn-ghost" onClick={() => downloadPdf(r)}><Download size={15} /> 거래명세표 다운로드</button>
-            ) : allConfirmedOrDelivered(r) && confirmingReqId !== r.id ? (
-              <button className="mrs-btn mrs-btn-primary" onClick={() => setConfirmingReqId(r.id)}><PenLine size={15} /> 입고확인</button>
+            ) : allConfirmedOrDelivered(r) ? (
+              <button className="mrs-btn mrs-btn-primary" onClick={() => handleConfirm(r)} disabled={saving}><CheckCircle2 size={15} /> 입고확인</button>
             ) : null}
           </div>
-
-          {confirmingReqId === r.id && (
-            <ConfirmSignaturePanel
-              deliverLabel="인도자 (자재팀)" receiveLabel="인수자 (현장팀장)"
-              receiveNameDefault={session.name}
-              onCancel={() => setConfirmingReqId(null)}
-              onSubmit={sig => handleConfirm(r, sig)}
-              saving={saving}
-            />
-          )}
         </div>
         );
       })}
