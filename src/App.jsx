@@ -1974,8 +1974,10 @@ function ReturnConfirmPanel({ returns, projects = [], catalog = [], onConfirmRet
   projects.forEach(p => { projectNameById[p.id] = p.name; });
   const pending = returns.filter(r => r.status !== '반출확인완료' && r.status !== '반려됨').slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 
-  async function handleConfirm(r, sig) {
-    await onConfirmReturn(r.id, sig); // 무게·보관장소는 팀장 작성값 그대로 유지
+  async function handleConfirm(r) {
+    if (!confirm('반출확인하시겠습니까?')) return;
+    // 서명 없이 확인 — 인도자(팀장)/인수자(품질팀) 이름만 기록, 무게·보관장소는 팀장 작성값 유지
+    await onConfirmReturn(r.id, { deliverName: r.requester, deliverSignature: '', receiveName: confirmerName, receiveSignature: '' });
     setConfirmingId(null);
   }
   function handleReject(r) {
@@ -2015,20 +2017,10 @@ function ReturnConfirmPanel({ returns, projects = [], catalog = [], onConfirmRet
             </div>
             );
           })}
-          {confirmingId !== r.id ? (
-            <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
-              <button className="mrs-btn mrs-btn-primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setConfirmingId(r.id)}><PenLine size={15} /> 반출확인</button>
-              {canReject && <button className="mrs-btn" style={{ flex: 1, justifyContent: 'center', background: 'var(--paper)', color: '#B84B10', border: '1px solid #F0A97A' }} onClick={() => handleReject(r)}><XCircle size={15} /> 반려</button>}
-            </div>
-          ) : (
-            <ConfirmSignaturePanel
-              deliverLabel="인도자 (현장팀장)" receiveLabel="인수자 (품질팀)"
-              deliverNameDefault={r.requester} receiveNameDefault={confirmerName}
-              onCancel={() => setConfirmingId(null)}
-              onSubmit={sig => handleConfirm(r, sig)}
-              saving={saving}
-            />
-          )}
+          <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+            <button className="mrs-btn mrs-btn-primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => handleConfirm(r)} disabled={saving}><CheckCircle2 size={15} /> 반출확인</button>
+            {canReject && <button className="mrs-btn" style={{ flex: 1, justifyContent: 'center', background: 'var(--paper)', color: '#B84B10', border: '1px solid #F0A97A' }} onClick={() => handleReject(r)}><XCircle size={15} /> 반려</button>}
+          </div>
         </div>
       ))}
     </div>
