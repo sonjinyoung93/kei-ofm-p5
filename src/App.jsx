@@ -1852,7 +1852,7 @@ function AdminAccountManager({ session, onUpdate, saving }) {
 // ── 고철 환수 현황 (관리자·품질팀) ─────────────────────────
 function kg1(n) { return (Math.round((Number(n) || 0) * 10) / 10).toLocaleString(); }
 
-function ScrapReturnView({ requests, catalog = [], projects = [], scrap = [], session, onSaveRound, onDeleteRound, saving }) {
+function ScrapReturnView({ stock = [], catalog = [], projects = [], scrap = [], session, onSaveRound, onDeleteRound, saving }) {
   const [projectId, setProjectId] = useState(projects[0]?.id || '');
   const [draft, setDraft] = useState({}); // { "name|spec": weight }
   const [returnDate, setReturnDate] = useState(() => {
@@ -1862,15 +1862,12 @@ function ScrapReturnView({ requests, catalog = [], projects = [], scrap = [], se
 
   const projName = (projects.find(p => p.id === projectId) || {}).name || '-';
 
-  // 발주수량 집계 (반려됨 제외, 요청·확인·입고 모두)
+  // 보유물량(지급총량) 집계 — 재고현황 '보유물량'과 동일 기준
   const orderMap = {};
-  requests.forEach(r => {
-    if (r.projectId !== projectId) return;
-    r.items.forEach(it => {
-      if (it.status === '반려됨') return;
-      const k = `${it.name}|${it.spec}`;
-      orderMap[k] = (orderMap[k] || 0) + (Number(it.qty) || 0);
-    });
+  stock.forEach(s => {
+    if (s.projectId !== projectId) return;
+    const k = `${s.itemName}|${s.itemSpec}`;
+    orderMap[k] = (orderMap[k] || 0) + (Number(s.qty) || 0);
   });
   // 차수별 누적 환수 (이 프로젝트)
   const scrapMine = scrap.filter(s => s.projectId === projectId);
@@ -1932,7 +1929,7 @@ function ScrapReturnView({ requests, catalog = [], projects = [], scrap = [], se
   function exportExcel() {
     const data = rows.map(r => ({
       '프로젝트': projName, '품목': r.name, '규격': r.spec,
-      '발주수량': r.orderQty, '단위': r.unit, '할증률%': r.rate, '할증수량': +r.surchargeQty.toFixed(2),
+      '보유물량': r.orderQty, '단위': r.unit, '할증률%': r.rate, '할증수량': +r.surchargeQty.toFixed(2),
       '단위중량kg': r.uw, '환수의무kg': +r.duty.toFixed(1), '누적환수kg': +r.returned.toFixed(1), '미환수kg': +r.remain.toFixed(1),
     }));
     const ws = XLSX.utils.json_to_sheet(data);
@@ -1967,7 +1964,7 @@ function ScrapReturnView({ requests, catalog = [], projects = [], scrap = [], se
       </div>
 
       {rows.length === 0 ? (
-        <div className="mrs-card mrs-empty">발주 내역이 없거나, 품목에 할증률·단위중량이 등록되지 않았습니다. (관리 설정 → 품목 관리에서 입력)</div>
+        <div className="mrs-card mrs-empty">보유물량이 없거나, 품목에 할증률·단위중량이 등록되지 않았습니다. (관리 설정 → 품목 관리 / 보유물량 등록)</div>
       ) : (
         <>
           {/* 품목별 집계 */}
@@ -1993,7 +1990,7 @@ function ScrapReturnView({ requests, catalog = [], projects = [], scrap = [], se
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', margin: '4px 0 6px' }}>▸ 규격별 집계</div>
           <div className="mrs-table-wrap" style={{ marginBottom: 18 }}>
             <table className="mrs-table">
-              <thead><tr><th>품목</th><th>규격</th><th>발주수량</th><th>할증%</th><th>단위중량</th><th>환수의무</th><th>누적환수</th><th>미환수</th></tr></thead>
+              <thead><tr><th>품목</th><th>규격</th><th>보유물량</th><th>할증%</th><th>단위중량</th><th>환수의무</th><th>누적환수</th><th>미환수</th></tr></thead>
               <tbody>
                 {rows.map(r => (
                   <tr key={r.key}>
@@ -2073,7 +2070,7 @@ function AdminApp({ session, requests, returns, projects, users, zones, catalog,
       {tab === 'return' && <ReturnConfirmPanel returns={returns} projects={projects} catalog={catalog} onConfirmReturn={onConfirmReturn} onReject={onRejectReturn} saving={savingSettings} confirmerName={session.name} canReject />}
       {tab === 'returns' && <ReturnsTable returns={returns} projects={projects} catalog={catalog} onDelete={onDeleteReturn} />}
       {tab === 'stock' && <StockView stock={stock} requests={requests} projects={projects} catalog={catalog} />}
-      {tab === 'scrap' && <ScrapReturnView requests={requests} catalog={catalog} projects={projects} scrap={scrap} session={session} onSaveRound={onSaveScrapRound} onDeleteRound={onDeleteScrapRound} saving={savingSettings} />}
+      {tab === 'scrap' && <ScrapReturnView stock={stock} catalog={catalog} projects={projects} scrap={scrap} session={session} onSaveRound={onSaveScrapRound} onDeleteRound={onDeleteScrapRound} saving={savingSettings} />}
       {tab === 'manage' && (
         <div>
           <ProjectManager projects={projects} onSave={onSaveProjects} saving={savingSettings} />
@@ -2259,7 +2256,7 @@ function MaterialApp({ requests, projects, returns, stock, catalog, onUpdateStat
 }
 
 // ── 품질팀 화면 ──────────────────────────────────────────
-function QualityApp({ session, requests, returns, projects, catalog, scrap, onConfirmReturn, onReject, onSaveScrapRound, onDeleteScrapRound, savingSettings }) {
+function QualityApp({ session, requests, returns, projects, catalog, scrap, stock, onConfirmReturn, onReject, onSaveScrapRound, onDeleteScrapRound, savingSettings }) {
   const [tab, setTab] = useState('confirm');
   return (
     <div className="mrs-body">
@@ -2270,7 +2267,7 @@ function QualityApp({ session, requests, returns, projects, catalog, scrap, onCo
       </div>
       {tab === 'confirm' && <ReturnConfirmPanel returns={returns} projects={projects} catalog={catalog} onConfirmReturn={onConfirmReturn} onReject={onReject} saving={savingSettings} confirmerName={session.name} canReject />}
       {tab === 'returns' && <ReturnsTable returns={returns} projects={projects} catalog={catalog} />}
-      {tab === 'scrap' && <ScrapReturnView requests={requests} catalog={catalog} projects={projects} scrap={scrap} session={session} onSaveRound={onSaveScrapRound} onDeleteRound={onDeleteScrapRound} saving={savingSettings} />}
+      {tab === 'scrap' && <ScrapReturnView stock={stock} catalog={catalog} projects={projects} scrap={scrap} session={session} onSaveRound={onSaveScrapRound} onDeleteRound={onDeleteScrapRound} saving={savingSettings} />}
     </div>
   );
 }
@@ -2588,7 +2585,7 @@ export default function App() {
       ) : session.role === 'material' ? (
         <MaterialApp requests={requests} projects={projects} returns={returns} stock={stock} catalog={catalog} onUpdateStatus={handleUpdateStatus} onReject={handleReject} savingSettings={savingSettings} />
       ) : session.role === 'quality' ? (
-        <QualityApp session={session} requests={requests} returns={returns} projects={projects} catalog={catalog} scrap={scrap} onConfirmReturn={handleConfirmReturn} onReject={handleRejectReturn} onSaveScrapRound={handleSaveScrapRound} onDeleteScrapRound={handleDeleteScrapRound} savingSettings={savingSettings} />
+        <QualityApp session={session} requests={requests} returns={returns} projects={projects} catalog={catalog} scrap={scrap} stock={stock} onConfirmReturn={handleConfirmReturn} onReject={handleRejectReturn} onSaveScrapRound={handleSaveScrapRound} onDeleteScrapRound={handleDeleteScrapRound} savingSettings={savingSettings} />
       ) : (
         <LeaderApp session={session} requests={requests} returns={returns} projects={projects} catalog={catalog} stock={stock} onSubmit={handleSubmit} onSubmitReturn={handleSubmitReturn} onConfirmReceipt={handleConfirmReceipt} onDeleteRequest={handleDelete} saving={saving} />
       )}
