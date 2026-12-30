@@ -1324,7 +1324,7 @@ function CatalogManager({ catalog, onSave, saving }) {
   const fileRef = useRef(null);
   useEffect(() => setDraft(catalog), [catalog]);
 
-  function addRow() { setDraft([...draft, { id: genId('cat'), name: '', spec: '', unit: 'EA', bigUnit: '', midUnit: '', factor1: 0, factor2: 0 }]); }
+  function addRow() { setDraft([...draft, { id: genId('cat'), name: '', spec: '', unit: 'EA', bigUnit: '', midUnit: '', factor1: 0, factor2: 0, surchargeRate: 0, unitWeight: 0 }]); }
   function remove(idx) { setDraft(draft.filter((_, i) => i !== idx)); }
   function update(idx, field, val) { const next = [...draft]; next[idx] = { ...next[idx], [field]: val }; setDraft(next); }
 
@@ -1360,6 +1360,8 @@ function CatalogManager({ catalog, onSave, saving }) {
           midUnit: String(row['중단위'] || '').trim(),
           factor1: Number(row['1대=중'] || 0) || 0,
           factor2: Number(row['1중=낱개'] || 0) || 0,
+          surchargeRate: Number(row['할증률'] || row['할증률%'] || 0) || 0,
+          unitWeight: Number(row['단위중량'] || row['단위중량kg'] || 0) || 0,
         })).filter(it => it.name && it.spec);
         if (parsed.length === 0) { alert('업로드할 데이터가 없습니다.'); return; }
         if (confirm(`${parsed.length}건의 품목을 추가할까요? (기존 품목은 유지됩니다)`)) {
@@ -1371,7 +1373,7 @@ function CatalogManager({ catalog, onSave, saving }) {
     e.target.value = '';
   }
 
-  const GRID = '1.4fr 1.3fr 0.8fr 0.7fr 0.7fr 0.8fr 0.8fr auto';
+  const GRID = '1.3fr 1.1fr 0.6fr 0.55fr 0.55fr 0.6fr 0.6fr 0.7fr 0.75fr auto';
 
   return (
     <div className="mrs-card" style={{ padding: 18, marginBottom: 20 }}>
@@ -1380,8 +1382,8 @@ function CatalogManager({ catalog, onSave, saving }) {
       <div style={{ fontSize: 11, color: 'var(--ink-soft)', marginBottom: 10, lineHeight: 1.5 }}>
         · 무나사전선관: 대=타, 중=본, 1대=중 127, 1중=낱개 3.6<br />
         · 커플링/박스커넥터: 대=BOX, 1대=중(=낱개) 120 등, 중단위 비움<br />
-        · 통신케이블: 대=롤, 1대=중 300<br />
-        · 내화케이블: 대/중 비움 (M 단독)
+        · 통신케이블: 대=롤, 1대=중 300 · 내화케이블: 대/중 비움 (M 단독)<br />
+        · <b style={{ color: '#B84B10' }}>할증률(%)·단위중량(kg)</b>: 고철 환수 계산용 (환수의무 = 발주×할증률×단위중량)
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
         <button className="mrs-btn mrs-btn-ghost" onClick={addRow}><Plus size={15} /> 품목 추가</button>
@@ -1394,7 +1396,7 @@ function CatalogManager({ catalog, onSave, saving }) {
         <div style={{ fontSize: 13, color: 'var(--ink-soft)', padding: '10px 0' }}>등록된 품목이 없습니다.</div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <div style={{ minWidth: 680 }}>
+          <div style={{ minWidth: 880 }}>
             <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 5, marginBottom: 4 }}>
               <span style={{ fontSize: 10, color: 'var(--ink-soft)' }}>품목명</span>
               <span style={{ fontSize: 10, color: 'var(--ink-soft)' }}>규격</span>
@@ -1403,6 +1405,8 @@ function CatalogManager({ catalog, onSave, saving }) {
               <span style={{ fontSize: 10, color: 'var(--ink-soft)' }}>중단위</span>
               <span style={{ fontSize: 10, color: 'var(--ink-soft)' }}>1대=중</span>
               <span style={{ fontSize: 10, color: 'var(--ink-soft)' }}>1중=낱개</span>
+              <span style={{ fontSize: 10, color: '#B84B10' }}>할증률%</span>
+              <span style={{ fontSize: 10, color: '#B84B10' }}>단위중량kg</span>
               <span></span>
             </div>
             {draft.map((it, idx) => (
@@ -1416,6 +1420,8 @@ function CatalogManager({ catalog, onSave, saving }) {
                 <input className="mrs-input" value={it.midUnit || ''} onChange={e => update(idx, 'midUnit', e.target.value)} placeholder="본" />
                 <input className="mrs-input" type="number" min="0" value={it.factor1 || ''} onChange={e => update(idx, 'factor1', e.target.value)} placeholder="127" />
                 <input className="mrs-input" type="number" min="0" step="0.1" value={it.factor2 || ''} onChange={e => update(idx, 'factor2', e.target.value)} placeholder="3.6" />
+                <input className="mrs-input" type="number" min="0" step="0.1" value={it.surchargeRate || ''} onChange={e => update(idx, 'surchargeRate', e.target.value)} placeholder="3" style={{ borderColor: '#F0A97A' }} />
+                <input className="mrs-input" type="number" min="0" step="0.001" value={it.unitWeight || ''} onChange={e => update(idx, 'unitWeight', e.target.value)} placeholder="0.530" style={{ borderColor: '#F0A97A' }} />
                 <button className="mrs-btn mrs-btn-danger" onClick={() => remove(idx)} style={{ padding: 8 }}><Trash2 size={15} /></button>
               </div>
             ))}
@@ -1843,7 +1849,212 @@ function AdminAccountManager({ session, onUpdate, saving }) {
 }
 
 // ── 관리자 전체 화면 (자재팀과 동일한 구성 + 관리 설정) ───
-function AdminApp({ session, requests, returns, projects, users, zones, catalog, stock, onUpdateStatus, onReject, onRejectReturn, onDelete, onDeleteReturn, onSaveProjects, onSaveZones, onSaveCatalog, onSaveStock, onAddUser, onUpdateUser, onDeleteUser, onConfirmReturn, savingSettings }) {
+// ── 고철 환수 현황 (관리자·품질팀) ─────────────────────────
+function kg1(n) { return (Math.round((Number(n) || 0) * 10) / 10).toLocaleString(); }
+
+function ScrapReturnView({ requests, catalog = [], projects = [], scrap = [], session, onSaveRound, onDeleteRound, saving }) {
+  const [projectId, setProjectId] = useState(projects[0]?.id || '');
+  const [draft, setDraft] = useState({}); // { "name|spec": weight }
+  const [returnDate, setReturnDate] = useState(() => {
+    const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
+  useEffect(() => { if (!projectId && projects[0]) setProjectId(projects[0].id); }, [projects]);
+
+  const projName = (projects.find(p => p.id === projectId) || {}).name || '-';
+
+  // 발주수량 집계 (반려됨 제외, 요청·확인·입고 모두)
+  const orderMap = {};
+  requests.forEach(r => {
+    if (r.projectId !== projectId) return;
+    r.items.forEach(it => {
+      if (it.status === '반려됨') return;
+      const k = `${it.name}|${it.spec}`;
+      orderMap[k] = (orderMap[k] || 0) + (Number(it.qty) || 0);
+    });
+  });
+  // 차수별 누적 환수 (이 프로젝트)
+  const scrapMine = scrap.filter(s => s.projectId === projectId);
+  const returnedMap = {};
+  scrapMine.forEach(s => {
+    const k = `${s.itemName}|${s.itemSpec}`;
+    returnedMap[k] = (returnedMap[k] || 0) + (Number(s.weight) || 0);
+  });
+
+  // 규격별 행
+  const rows = Object.keys(orderMap).map(k => {
+    const [name, spec] = k.split('|');
+    const cat = findCatalogItem(catalog, name, spec);
+    const orderQty = orderMap[k];
+    const rate = cat ? Number(cat.surchargeRate) || 0 : 0;
+    const uw = cat ? Number(cat.unitWeight) || 0 : 0;
+    const surchargeQty = orderQty * rate / 100;
+    const duty = surchargeQty * uw;
+    const returned = returnedMap[k] || 0;
+    const remain = duty - returned;
+    return { key: k, name, spec, unit: cat ? cat.unit : '', orderQty, rate, uw, surchargeQty, duty, returned, remain };
+  }).filter(r => r.duty > 0 || r.returned > 0)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.spec.localeCompare(b.spec));
+
+  // 품목별 집계
+  const byItem = {};
+  rows.forEach(r => {
+    if (!byItem[r.name]) byItem[r.name] = { name: r.name, duty: 0, returned: 0 };
+    byItem[r.name].duty += r.duty; byItem[r.name].returned += r.returned;
+  });
+  const itemRows = Object.values(byItem).map(x => ({ ...x, remain: x.duty - x.returned }));
+
+  const totalDuty = rows.reduce((s, r) => s + r.duty, 0);
+  const totalReturned = rows.reduce((s, r) => s + r.returned, 0);
+  const totalRemain = totalDuty - totalReturned;
+  const rate = totalDuty > 0 ? Math.round(totalReturned / totalDuty * 100) : 0;
+
+  // 차수 목록
+  const roundsMap = {};
+  scrapMine.forEach(s => {
+    const rn = Number(s.round) || 0;
+    if (!roundsMap[rn]) roundsMap[rn] = { round: rn, returnDate: s.returnDate, total: 0, items: [] };
+    roundsMap[rn].total += Number(s.weight) || 0;
+    roundsMap[rn].items.push(s);
+  });
+  const roundList = Object.values(roundsMap).sort((a, b) => a.round - b.round);
+  const nextRound = (roundList.reduce((m, r) => Math.max(m, r.round), 0)) + 1;
+
+  function setW(k, v) { setDraft({ ...draft, [k]: v }); }
+  async function saveRound() {
+    const items = rows
+      .map(r => ({ itemName: r.name, itemSpec: r.spec, weight: Number(draft[r.key]) || 0 }))
+      .filter(it => it.weight > 0);
+    if (items.length === 0) { alert('이번 차수에 환수할 무게를 1개 이상 입력하세요.'); return; }
+    const ok = await onSaveRound({ projectId, round: nextRound, returnDate, items, createdBy: session.name });
+    if (ok) setDraft({});
+  }
+
+  function exportExcel() {
+    const data = rows.map(r => ({
+      '프로젝트': projName, '품목': r.name, '규격': r.spec,
+      '발주수량': r.orderQty, '단위': r.unit, '할증률%': r.rate, '할증수량': +r.surchargeQty.toFixed(2),
+      '단위중량kg': r.uw, '환수의무kg': +r.duty.toFixed(1), '누적환수kg': +r.returned.toFixed(1), '미환수kg': +r.remain.toFixed(1),
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '고철환수');
+    const d = new Date();
+    XLSX.writeFile(wb, `고철환수_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}.xlsx`);
+  }
+
+  const tile = (label, val, danger, success) => (
+    <div style={{ flex: 1, minWidth: 100, border: `${danger ? 1 : 0.5}px solid ${danger ? '#D9601B' : 'var(--paper-line)'}`, borderRadius: 10, padding: 10, textAlign: 'center', background: danger ? '#FBE7DA' : 'var(--paper)' }}>
+      <div style={{ fontSize: 10, color: danger ? '#B84B10' : 'var(--ink-soft)' }}>{label}</div>
+      <div style={{ fontSize: 17, fontWeight: 800, color: danger ? '#B84B10' : success ? '#2E6B47' : 'var(--ink)' }}>{val}</div>
+    </div>
+  );
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select className="mrs-select" style={{ width: 'auto', fontWeight: 600 }} value={projectId} onChange={e => setProjectId(e.target.value)}>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <div style={{ flex: 1 }} />
+        <button className="mrs-btn mrs-btn-primary" onClick={exportExcel} disabled={rows.length === 0}><Download size={15} /> 엑셀로 내보내기</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        {tile('환수 의무', `${kg1(totalDuty)} kg`)}
+        {tile('누적 환수', `${kg1(totalReturned)} kg`, false, true)}
+        {tile('미환수', `${kg1(totalRemain)} kg`, true)}
+        {tile('환수율', `${rate}%`)}
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="mrs-card mrs-empty">발주 내역이 없거나, 품목에 할증률·단위중량이 등록되지 않았습니다. (관리 설정 → 품목 관리에서 입력)</div>
+      ) : (
+        <>
+          {/* 품목별 집계 */}
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', margin: '4px 0 6px' }}>▸ 품목별 집계</div>
+          <div className="mrs-table-wrap" style={{ marginBottom: 18 }}>
+            <table className="mrs-table">
+              <thead><tr><th>품목</th><th>환수의무</th><th>누적환수</th><th>미환수</th><th>환수율</th></tr></thead>
+              <tbody>
+                {itemRows.map(r => (
+                  <tr key={r.name}>
+                    <td style={{ fontWeight: 700 }}>{r.name}</td>
+                    <td style={{ fontWeight: 600 }}>{kg1(r.duty)} kg</td>
+                    <td style={{ color: '#2E6B47' }}>{kg1(r.returned)} kg</td>
+                    <td style={{ color: r.remain > 0.05 ? '#B84B10' : '#2E6B47', fontWeight: 700 }}>{kg1(r.remain)} kg</td>
+                    <td>{r.duty > 0 ? Math.round(r.returned / r.duty * 100) : 0}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 규격별 집계 */}
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', margin: '4px 0 6px' }}>▸ 규격별 집계</div>
+          <div className="mrs-table-wrap" style={{ marginBottom: 18 }}>
+            <table className="mrs-table">
+              <thead><tr><th>품목</th><th>규격</th><th>발주수량</th><th>할증%</th><th>단위중량</th><th>환수의무</th><th>누적환수</th><th>미환수</th></tr></thead>
+              <tbody>
+                {rows.map(r => (
+                  <tr key={r.key}>
+                    <td>{r.name}</td><td style={{ color: 'var(--ink-soft)' }}>{r.spec}</td>
+                    <td className="mrs-mono">{r.orderQty.toLocaleString()} {r.unit}</td>
+                    <td>{r.rate}%</td>
+                    <td className="mrs-mono">{r.uw}</td>
+                    <td style={{ fontWeight: 700 }}>{kg1(r.duty)} kg</td>
+                    <td style={{ color: '#2E6B47' }}>{kg1(r.returned)} kg</td>
+                    <td style={{ color: r.remain > 0.05 ? '#B84B10' : '#2E6B47', fontWeight: 700 }}>{kg1(r.remain)} kg</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 차수별 기록 */}
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', margin: '4px 0 6px' }}>▸ 차수별 환수 기록</div>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+            {roundList.length === 0 ? <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>기록된 차수가 없습니다.</span> :
+              roundList.map(r => (
+                <span key={r.round} style={{ border: '1px solid var(--paper-line)', borderRadius: 16, padding: '5px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <b>{r.round}차</b> · {r.returnDate || '-'} · {kg1(r.total)} kg
+                  <button onClick={() => { if (confirm(`${r.round}차 환수 기록을 삭제할까요?`)) onDeleteRound(projectId, r.round); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#B84B10', padding: 0, display: 'flex' }}><X size={13} /></button>
+                </span>
+              ))}
+          </div>
+
+          {/* 새 차수 입력 */}
+          <div className="mrs-card" style={{ padding: 14, border: '1px solid #F0A97A', background: '#FBF5EF' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+              <b style={{ fontSize: 13 }}>＋ {nextRound}차 환수 입력</b>
+              <span style={{ fontSize: 12 }}>환수일 <input type="date" className="mrs-input" style={{ width: 'auto', display: 'inline-block' }} value={returnDate} onChange={e => setReturnDate(e.target.value)} /></span>
+            </div>
+            <div className="mrs-table-wrap">
+              <table className="mrs-table">
+                <thead><tr><th>품목</th><th>규격</th><th>환수의무</th><th>누적환수</th><th>미환수</th><th>이번 환수(kg)</th></tr></thead>
+                <tbody>
+                  {rows.map(r => (
+                    <tr key={r.key}>
+                      <td>{r.name}</td><td style={{ color: 'var(--ink-soft)' }}>{r.spec}</td>
+                      <td>{kg1(r.duty)}</td>
+                      <td style={{ color: '#2E6B47' }}>{kg1(r.returned)}</td>
+                      <td style={{ color: r.remain > 0.05 ? '#B84B10' : '#2E6B47', fontWeight: 700 }}>{kg1(r.remain)}</td>
+                      <td><input className="mrs-input" type="number" min="0" step="0.1" style={{ width: 80, borderColor: '#F0A97A' }} value={draft[r.key] || ''} onChange={e => setW(r.key, e.target.value)} placeholder="0" /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+              <button className="mrs-btn mrs-btn-primary" onClick={saveRound} disabled={saving}>{saving ? <Loader2 size={15} className="mrs-spin" /> : <Save size={15} />} {nextRound}차 환수 저장</button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function AdminApp({ session, requests, returns, projects, users, zones, catalog, stock, scrap, onUpdateStatus, onReject, onRejectReturn, onDelete, onDeleteReturn, onSaveProjects, onSaveZones, onSaveCatalog, onSaveStock, onSaveScrapRound, onDeleteScrapRound, onAddUser, onUpdateUser, onDeleteUser, onConfirmReturn, savingSettings }) {
   const [tab, setTab] = useState('outbound');
   return (
     <div className="mrs-body">
@@ -1853,6 +2064,7 @@ function AdminApp({ session, requests, returns, projects, users, zones, catalog,
         <button className={`mrs-tab ${tab === 'return' ? 'active' : ''}`} onClick={() => setTab('return')}><PackageMinus size={16} /> 반출확인 대기</button>
         <button className={`mrs-tab ${tab === 'returns' ? 'active' : ''}`} onClick={() => setTab('returns')}><CalendarDays size={16} /> 누계 반출리스트</button>
         <button className={`mrs-tab ${tab === 'stock' ? 'active' : ''}`} onClick={() => setTab('stock')}><Package size={16} /> 재고 현황</button>
+        <button className={`mrs-tab ${tab === 'scrap' ? 'active' : ''}`} onClick={() => setTab('scrap')}><PackageMinus size={16} /> 고철 환수</button>
         <button className={`mrs-tab ${tab === 'manage' ? 'active' : ''}`} onClick={() => setTab('manage')}><Users size={16} /> 관리 설정</button>
       </div>
 
@@ -1861,6 +2073,7 @@ function AdminApp({ session, requests, returns, projects, users, zones, catalog,
       {tab === 'return' && <ReturnConfirmPanel returns={returns} projects={projects} catalog={catalog} onConfirmReturn={onConfirmReturn} onReject={onRejectReturn} saving={savingSettings} confirmerName={session.name} canReject />}
       {tab === 'returns' && <ReturnsTable returns={returns} projects={projects} catalog={catalog} onDelete={onDeleteReturn} />}
       {tab === 'stock' && <StockView stock={stock} requests={requests} projects={projects} catalog={catalog} />}
+      {tab === 'scrap' && <ScrapReturnView requests={requests} catalog={catalog} projects={projects} scrap={scrap} session={session} onSaveRound={onSaveScrapRound} onDeleteRound={onDeleteScrapRound} saving={savingSettings} />}
       {tab === 'manage' && (
         <div>
           <ProjectManager projects={projects} onSave={onSaveProjects} saving={savingSettings} />
@@ -2046,16 +2259,18 @@ function MaterialApp({ requests, projects, returns, stock, catalog, onUpdateStat
 }
 
 // ── 품질팀 화면 ──────────────────────────────────────────
-function QualityApp({ session, returns, projects, catalog, onConfirmReturn, onReject, savingSettings }) {
+function QualityApp({ session, requests, returns, projects, catalog, scrap, onConfirmReturn, onReject, onSaveScrapRound, onDeleteScrapRound, savingSettings }) {
   const [tab, setTab] = useState('confirm');
   return (
     <div className="mrs-body">
       <div className="mrs-tabs" style={{ margin: '-20px -20px 20px', padding: '0 20px' }}>
         <button className={`mrs-tab ${tab === 'confirm' ? 'active' : ''}`} onClick={() => setTab('confirm')}><PackageMinus size={16} /> 반출확인 대기</button>
         <button className={`mrs-tab ${tab === 'returns' ? 'active' : ''}`} onClick={() => setTab('returns')}><CalendarDays size={16} /> 누계 반출리스트</button>
+        <button className={`mrs-tab ${tab === 'scrap' ? 'active' : ''}`} onClick={() => setTab('scrap')}><PackageMinus size={16} /> 고철 환수</button>
       </div>
       {tab === 'confirm' && <ReturnConfirmPanel returns={returns} projects={projects} catalog={catalog} onConfirmReturn={onConfirmReturn} onReject={onReject} saving={savingSettings} confirmerName={session.name} canReject />}
       {tab === 'returns' && <ReturnsTable returns={returns} projects={projects} catalog={catalog} />}
+      {tab === 'scrap' && <ScrapReturnView requests={requests} catalog={catalog} projects={projects} scrap={scrap} session={session} onSaveRound={onSaveScrapRound} onDeleteRound={onDeleteScrapRound} saving={savingSettings} />}
     </div>
   );
 }
@@ -2073,6 +2288,7 @@ export default function App() {
   const [zones, setZones] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const [stock, setStock] = useState([]);
+  const [scrap, setScrap] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -2103,10 +2319,11 @@ export default function App() {
         setReturns(Array.isArray(d.returns) ? d.returns : []);
         setCatalog(Array.isArray(d.catalog) ? d.catalog : []);
         setStock(Array.isArray(d.stock) ? d.stock : []);
+        setScrap(Array.isArray(d.scrap) ? d.scrap : []);
         if (role === 'admin') setUsers(Array.isArray(d.users) ? d.users : []);
       } else {
         // 구버전 백엔드 호환: 개별 엔드포인트로 폴백
-        const calls = [apiGet('list'), apiGet('projects'), apiGet('returns'), apiGet('catalog'), apiGet('stock')];
+        const calls = [apiGet('list'), apiGet('projects'), apiGet('returns'), apiGet('catalog'), apiGet('stock'), apiGet('scrap')];
         if (role === 'admin') calls.push(apiGet('users'));
         const results = await Promise.all(calls);
         setRequests(Array.isArray(results[0]) ? results[0] : []);
@@ -2114,7 +2331,8 @@ export default function App() {
         setReturns(Array.isArray(results[2]) ? results[2] : []);
         setCatalog(Array.isArray(results[3]) ? results[3] : []);
         setStock(Array.isArray(results[4]) ? results[4] : []);
-        if (role === 'admin') setUsers(Array.isArray(results[5]) ? results[5] : []);
+        setScrap(Array.isArray(results[5]) ? results[5] : []);
+        if (role === 'admin') setUsers(Array.isArray(results[6]) ? results[6] : []);
       }
     } catch (e) {
       setError('데이터를 불러오지 못했습니다. 네트워크를 확인해주세요.');
@@ -2271,6 +2489,25 @@ export default function App() {
     finally { setSavingSettings(false); }
   }
 
+  async function handleSaveScrapRound(payload) {
+    setSavingSettings(true); setError(null);
+    try {
+      await apiPost('addScrapRound', { payload });
+      await loadData(session.role); // 저장 후 최신 집계 반영
+      return true;
+    } catch (e) { setError('고철 환수 저장에 실패했습니다.'); return false; }
+    finally { setSavingSettings(false); }
+  }
+
+  async function handleDeleteScrapRound(projectId, round) {
+    setSavingSettings(true); setError(null);
+    try {
+      await apiPost('deleteScrapRound', { data: { projectId, round } });
+      setScrap(scrap.filter(s => !(s.projectId === projectId && Number(s.round) === Number(round))));
+    } catch (e) { setError('차수 삭제에 실패했습니다.'); await loadData(session.role); }
+    finally { setSavingSettings(false); }
+  }
+
   async function handleAddUser(user) {
     setSavingSettings(true); setError(null);
     try {
@@ -2341,16 +2578,17 @@ export default function App() {
         <div className="mrs-empty"><Loader2 size={20} className="mrs-spin" /><div style={{ marginTop: 8 }}>불러오는 중...</div></div>
       ) : session.role === 'admin' ? (
         <AdminApp
-          session={session} requests={requests} returns={returns} projects={projects} users={users} zones={zones} catalog={catalog} stock={stock}
+          session={session} requests={requests} returns={returns} projects={projects} users={users} zones={zones} catalog={catalog} stock={stock} scrap={scrap}
           onUpdateStatus={handleUpdateStatus} onReject={handleReject} onRejectReturn={handleRejectReturn} onDelete={handleDeleteWithPassword} onDeleteReturn={handleDeleteReturn} onConfirmReturn={handleConfirmReturn}
           onSaveProjects={handleSaveProjects} onSaveZones={handleSaveZones} onSaveCatalog={handleSaveCatalog} onSaveStock={handleSaveStock}
+          onSaveScrapRound={handleSaveScrapRound} onDeleteScrapRound={handleDeleteScrapRound}
           onAddUser={handleAddUser} onUpdateUser={handleUpdateUser} onDeleteUser={handleDeleteUser}
           savingSettings={savingSettings}
         />
       ) : session.role === 'material' ? (
         <MaterialApp requests={requests} projects={projects} returns={returns} stock={stock} catalog={catalog} onUpdateStatus={handleUpdateStatus} onReject={handleReject} savingSettings={savingSettings} />
       ) : session.role === 'quality' ? (
-        <QualityApp session={session} returns={returns} projects={projects} catalog={catalog} onConfirmReturn={handleConfirmReturn} onReject={handleRejectReturn} savingSettings={savingSettings} />
+        <QualityApp session={session} requests={requests} returns={returns} projects={projects} catalog={catalog} scrap={scrap} onConfirmReturn={handleConfirmReturn} onReject={handleRejectReturn} onSaveScrapRound={handleSaveScrapRound} onDeleteScrapRound={handleDeleteScrapRound} savingSettings={savingSettings} />
       ) : (
         <LeaderApp session={session} requests={requests} returns={returns} projects={projects} catalog={catalog} stock={stock} onSubmit={handleSubmit} onSubmitReturn={handleSubmitReturn} onConfirmReceipt={handleConfirmReceipt} onDeleteRequest={handleDelete} saving={saving} />
       )}
